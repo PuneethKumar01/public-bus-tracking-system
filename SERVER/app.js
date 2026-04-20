@@ -1,5 +1,6 @@
 import cors from "cors";
 import express from "express";
+import activeRouteRoutes from "./routes/activeRouteRoutes.js";
 import busRoutes from "./routes/busRoutes.js";
 import driverRoutes from "./routes/driverRoutes.js";
 import routeRoutes from "./routes/routeRoutes.js";
@@ -16,6 +17,7 @@ app.get("/health", (req, res) => {
 app.use("/api/drivers", driverRoutes);
 app.use("/api/buses", busRoutes);
 app.use("/api/routes", routeRoutes);
+app.use("/api/active-routes", activeRouteRoutes);
 
 app.use((req, res) => {
   return res.status(404).json({ message: "Route not found" });

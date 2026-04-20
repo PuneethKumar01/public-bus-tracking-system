@@ -48,6 +48,11 @@ activeRouteSchema.index(
   { unique: true, partialFilterExpression: { isActive: true } },
 );
 
+activeRouteSchema.index(
+  { bus: 1, isActive: 1 },
+  { unique: true, partialFilterExpression: { isActive: true } },
+);
+
 export const ActiveRoute =
   mongoose.models.ActiveRoute ||
   mongoose.model("ActiveRoute", activeRouteSchema);

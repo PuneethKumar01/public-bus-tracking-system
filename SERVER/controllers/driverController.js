@@ -88,6 +88,33 @@ export const createDriver = async (req, res, next) => {
   }
 };
 
+export const loginDriver = async (req, res, next) => {
+  try {
+    const { licenseNumber, password } = req.body;
+
+    if (!licenseNumber || !password) {
+      return res.status(400).json({
+        message: "licenseNumber and password are required",
+      });
+    }
+
+    const driver = await Driver.findOne({
+      licenseNumber: String(licenseNumber).trim(),
+    }).populate("bus", "busNumber");
+
+    if (!driver || driver.password !== password) {
+      return res.status(401).json({ message: "Invalid credentials" });
+    }
+
+    return res.status(200).json({
+      message: "Login successful",
+      data: mapDriverResponse(driver),
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
 export const getAllDrivers = async (req, res, next) => {
   try {
     const drivers = await Driver.find()

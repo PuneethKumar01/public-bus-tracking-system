@@ -65,6 +65,7 @@ export const createRoute = async (req, res, next) => {
     const routeName =
       typeof req.body.routeName === "string" ? req.body.routeName.trim() : "";
     const normalizedStops = normalizeStops(req.body.stops);
+
     const rawDriverId = req.body.driverId;
     const driverId =
       typeof rawDriverId === "string" ? rawDriverId.trim() : rawDriverId;
