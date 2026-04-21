@@ -8,6 +8,7 @@ export default function RootLayout() {
         <Stack.Screen name="index" />
         <Stack.Screen name="signup" />
         <Stack.Screen name="dashboard" />
+        <Stack.Screen name="route-details/[routeId]" />
       </Stack>
       <StatusBar style="dark" />
     </>

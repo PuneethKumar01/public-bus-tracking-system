@@ -31,6 +31,20 @@ type DriverRoute = {
   updatedAt?: string;
 };
 
+type ActiveRouteView = {
+  id: string;
+  isActive: boolean;
+  isReversed?: boolean;
+  startedAt?: string;
+  driver?: {
+    id?: string | null;
+  };
+  route?: {
+    id?: string | null;
+    routeName?: string | null;
+  };
+};
+
 export default function DashboardScreen() {
   const driver = getCurrentDriver();
   const [routes, setRoutes] = useState<DriverRoute[]>([]);
@@ -45,6 +59,10 @@ export default function DashboardScreen() {
   const [isEditingBusNumber, setIsEditingBusNumber] = useState(false);
   const [busNumberInput, setBusNumberInput] = useState(driver?.busNumber || "");
   const [isSavingBusNumber, setIsSavingBusNumber] = useState(false);
+  const [activeRoute, setActiveRoute] = useState<ActiveRouteView | null>(null);
+  const [isLoadingActiveRoute, setIsLoadingActiveRoute] = useState(false);
+  const [activeRouteError, setActiveRouteError] = useState("");
+  const [isStoppingActiveRoute, setIsStoppingActiveRoute] = useState(false);
 
   const hasRoute = routes.length > 0;
 
@@ -77,9 +95,49 @@ export default function DashboardScreen() {
     }
   }, [driver?.id]);
 
+  const fetchActiveRouteForDriver = useCallback(async () => {
+    if (!driver?.id) {
+      return;
+    }
+
+    try {
+      setIsLoadingActiveRoute(true);
+      setActiveRouteError("");
+
+      const response = await fetch(`${API_BASE_URL}/api/active-routes`);
+      const payload = await response.json();
+
+      if (!response.ok) {
+        setActiveRouteError(payload.message || "Failed to fetch active route");
+        setActiveRoute(null);
+        return;
+      }
+
+      const activeRoutes = Array.isArray(payload.data)
+        ? (payload.data as ActiveRouteView[])
+        : [];
+
+      const currentDriverActiveRoute =
+        activeRoutes.find(
+          (item) => item.isActive && item.driver?.id === driver.id,
+        ) || null;
+
+      setActiveRoute(currentDriverActiveRoute);
+    } catch {
+      setActiveRouteError("Could not reach server to load active route");
+      setActiveRoute(null);
+    } finally {
+      setIsLoadingActiveRoute(false);
+    }
+  }, [driver?.id]);
+
   useEffect(() => {
     void fetchDriverRoutes();
   }, [fetchDriverRoutes]);
+
+  useEffect(() => {
+    void fetchActiveRouteForDriver();
+  }, [fetchActiveRouteForDriver]);
 
   useEffect(() => {
     if (!isEditingBusNumber) {
@@ -220,9 +278,51 @@ export default function DashboardScreen() {
       setIsEditingBusNumber(false);
       Alert.alert("Success", "Bus number updated.");
     } catch {
-      Alert.alert("Network error", "Could not reach server to update bus number.");
+      Alert.alert(
+        "Network error",
+        "Could not reach server to update bus number.",
+      );
     } finally {
       setIsSavingBusNumber(false);
+    }
+  };
+
+  const handleStopActiveRoute = async () => {
+    if (!activeRoute?.id) {
+      Alert.alert("No active route", "There is no active route to stop.");
+      return;
+    }
+
+    try {
+      setIsStoppingActiveRoute(true);
+
+      const response = await fetch(
+        `${API_BASE_URL}/api/active-routes/${activeRoute.id}/end`,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({}),
+        },
+      );
+
+      const payload = await response.json();
+
+      if (!response.ok) {
+        Alert.alert(
+          "Stop failed",
+          payload.message || "Unable to stop active route",
+        );
+        return;
+      }
+
+      Alert.alert("Success", "Active route stopped.");
+      await fetchActiveRouteForDriver();
+    } catch {
+      Alert.alert("Network error", "Could not reach server to stop route.");
+    } finally {
+      setIsStoppingActiveRoute(false);
     }
   };
 
@@ -306,7 +406,9 @@ export default function DashboardScreen() {
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>Route Status</Text>
           {isLoadingRoutes ? (
-            <Text style={styles.helperText}>Checking route for this driver...</Text>
+            <Text style={styles.helperText}>
+              Checking route for this driver...
+            </Text>
           ) : (
             <Text style={hasRoute ? styles.statusYes : styles.statusNo}>
               {hasRoute
@@ -317,9 +419,58 @@ export default function DashboardScreen() {
 
           {!!routeError && <Text style={styles.errorText}>{routeError}</Text>}
 
-          <Pressable style={styles.refreshButton} onPress={() => void fetchDriverRoutes()}>
+          <Pressable
+            style={styles.refreshButton}
+            onPress={() => {
+              void fetchDriverRoutes();
+              void fetchActiveRouteForDriver();
+            }}
+          >
             <Text style={styles.refreshButtonText}>Refresh Route Status</Text>
           </Pressable>
+        </View>
+
+        <View style={styles.card}>
+          <Text style={styles.sectionTitle}>Active Route</Text>
+
+          {isLoadingActiveRoute ? (
+            <Text style={styles.helperText}>Checking active route...</Text>
+          ) : activeRoute ? (
+            <>
+              <Text style={styles.cardLabel}>Route Name</Text>
+              <Text style={styles.cardValue}>
+                {activeRoute.route?.routeName || "-"}
+              </Text>
+
+              <Text style={styles.cardLabel}>Started At</Text>
+              <Text style={styles.cardValueSmall}>
+                {activeRoute.startedAt
+                  ? new Date(activeRoute.startedAt).toLocaleString()
+                  : "-"}
+              </Text>
+
+              <Text style={styles.cardLabel}>Direction</Text>
+              <Text style={styles.cardValueSmall}>
+                {activeRoute.isReversed ? "Reversed" : "Normal"}
+              </Text>
+
+              <Pressable
+                style={[styles.stopButton, isStoppingActiveRoute && styles.buttonDisabled]}
+                onPress={() => void handleStopActiveRoute()}
+                disabled={isStoppingActiveRoute}
+              >
+                <Text style={styles.buttonText}>
+                  {isStoppingActiveRoute ? "Stopping..." : "Stop Active Route"}
+                </Text>
+              </Pressable>
+            </>
+          ) : (
+            <Text style={styles.helperText}>No active route right now.</Text>
+          )}
+
+          {!!activeRouteError && (
+            <Text style={styles.errorText}>{activeRouteError}</Text>
+          )}
         </View>
 
         {hasRoute ? (
@@ -332,12 +483,17 @@ export default function DashboardScreen() {
                 <Text style={styles.cardValue}>{route.routeName}</Text>
 
                 <Text style={styles.cardLabel}>Start Stop</Text>
-                <Text style={styles.cardValue}>{route.stops?.[0]?.name || "-"}</Text>
+                <Text style={styles.cardValue}>
+                  {route.stops?.[0]?.name || "-"}
+                </Text>
 
                 <Text style={styles.cardLabel}>Middle Stop (Optional)</Text>
                 <Text style={styles.cardValue}>
                   {route.stops?.length > 2
-                    ? route.stops.slice(1, -1).map((stop) => stop.name).join(", ")
+                    ? route.stops
+                        .slice(1, -1)
+                        .map((stop) => stop.name)
+                        .join(", ")
                     : "No middle stop"}
                 </Text>
 
@@ -345,6 +501,18 @@ export default function DashboardScreen() {
                 <Text style={styles.cardValue}>
                   {route.stops?.[route.stops.length - 1]?.name || "-"}
                 </Text>
+
+                <Pressable
+                  style={styles.manageRouteButton}
+                  onPress={() =>
+                    router.push({
+                      pathname: "/route-details/[routeId]",
+                      params: { routeId: route.id },
+                    })
+                  }
+                >
+                  <Text style={styles.manageRouteButtonText}>Open Route</Text>
+                </Pressable>
               </View>
             ))}
           </View>
@@ -447,6 +615,19 @@ const styles = StyleSheet.create({
     padding: 12,
     marginTop: 10,
   },
+  manageRouteButton: {
+    marginTop: 14,
+    borderWidth: 1,
+    borderColor: "#0E9F6E",
+    borderRadius: 10,
+    paddingVertical: 10,
+    alignItems: "center",
+  },
+  manageRouteButtonText: {
+    color: "#0E9F6E",
+    fontSize: 14,
+    fontWeight: "700",
+  },
   cardLabel: {
     color: "#64748B",
     fontSize: 13,
@@ -457,6 +638,11 @@ const styles = StyleSheet.create({
     color: "#0F172A",
     fontSize: 18,
     fontWeight: "700",
+  },
+  cardValueSmall: {
+    color: "#0F172A",
+    fontSize: 15,
+    fontWeight: "600",
   },
   busNumberRow: {
     marginTop: 4,
@@ -567,6 +753,13 @@ const styles = StyleSheet.create({
   button: {
     marginTop: 20,
     backgroundColor: "#0E9F6E",
+    paddingVertical: 14,
+    borderRadius: 12,
+    alignItems: "center",
+  },
+  stopButton: {
+    marginTop: 14,
+    backgroundColor: "#DC2626",
     paddingVertical: 14,
     borderRadius: 12,
     alignItems: "center",
