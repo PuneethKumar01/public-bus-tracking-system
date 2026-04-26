@@ -63,6 +63,7 @@ export default function DashboardScreen() {
   const [isLoadingActiveRoute, setIsLoadingActiveRoute] = useState(false);
   const [activeRouteError, setActiveRouteError] = useState("");
   const [isStoppingActiveRoute, setIsStoppingActiveRoute] = useState(false);
+  const [deletingRouteId, setDeletingRouteId] = useState<string | null>(null);
 
   const hasRoute = routes.length > 0;
 
@@ -179,13 +180,16 @@ export default function DashboardScreen() {
     }
 
     const normalizedStart = startStop.trim();
-    const normalizedMiddle = middleStopIsAny.trim();
+    const normalizedMiddleStops = middleStopIsAny
+      .split(",")
+      .map((stop) => stop.trim())
+      .filter(Boolean);
     const normalizedEnd = endingStop.trim();
     const normalizedName =
       routeName.trim() || `${normalizedStart}-${normalizedEnd}`;
     const stops = [
       normalizedStart,
-      ...(normalizedMiddle ? [normalizedMiddle] : []),
+      ...normalizedMiddleStops,
       normalizedEnd,
     ];
 
@@ -324,6 +328,53 @@ export default function DashboardScreen() {
     } finally {
       setIsStoppingActiveRoute(false);
     }
+  };
+
+  const deleteRouteById = async (routeId: string) => {
+    try {
+      setDeletingRouteId(routeId);
+
+      const response = await fetch(`${API_BASE_URL}/api/routes/${routeId}`, {
+        method: "DELETE",
+      });
+      const payload = await response.json();
+
+      if (!response.ok) {
+        Alert.alert(
+          "Delete failed",
+          payload.message || "Unable to delete route",
+        );
+        return;
+      }
+
+      Alert.alert("Success", "Route deleted.");
+      await fetchDriverRoutes();
+      await fetchActiveRouteForDriver();
+    } catch {
+      Alert.alert("Network error", "Could not reach server to delete route.");
+    } finally {
+      setDeletingRouteId(null);
+    }
+  };
+
+  const handleDeleteRoute = (route: DriverRoute) => {
+    Alert.alert(
+      "Delete Route",
+      `Are you sure you want to delete \"${route.routeName}\"?`,
+      [
+        {
+          text: "Cancel",
+          style: "cancel",
+        },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: () => {
+            void deleteRouteById(route.id);
+          },
+        },
+      ],
+    );
   };
 
   if (!driver?.id) {
@@ -479,6 +530,10 @@ export default function DashboardScreen() {
 
             {routes.map((route, index) => (
               <View key={route.id} style={styles.routeItem}>
+                {deletingRouteId === route.id ? (
+                  <Text style={styles.helperText}>Deleting route...</Text>
+                ) : null}
+
                 <Text style={styles.cardLabel}>Route {index + 1} Name</Text>
                 <Text style={styles.cardValue}>{route.routeName}</Text>
 
@@ -503,15 +558,32 @@ export default function DashboardScreen() {
                 </Text>
 
                 <Pressable
-                  style={styles.manageRouteButton}
+                  style={[
+                    styles.manageRouteButton,
+                    deletingRouteId === route.id && styles.buttonDisabled,
+                  ]}
                   onPress={() =>
                     router.push({
                       pathname: "/route-details/[routeId]",
                       params: { routeId: route.id },
                     })
                   }
+                  disabled={Boolean(deletingRouteId)}
                 >
                   <Text style={styles.manageRouteButtonText}>Open Route</Text>
+                </Pressable>
+
+                <Pressable
+                  style={[
+                    styles.deleteRouteButton,
+                    deletingRouteId === route.id && styles.buttonDisabled,
+                  ]}
+                  onPress={() => handleDeleteRoute(route)}
+                  disabled={Boolean(deletingRouteId)}
+                >
+                  <Text style={styles.deleteRouteButtonText}>
+                    {deletingRouteId === route.id ? "Deleting..." : "Delete Route"}
+                  </Text>
                 </Pressable>
               </View>
             ))}
@@ -549,9 +621,9 @@ export default function DashboardScreen() {
               onChangeText={handleRouteNameChange}
             />
 
-            <Text style={styles.label}>Middle Stop (Optional)</Text>
+            <Text style={styles.label}>Middle Stops (Optional)</Text>
             <TextInput
-              placeholder="Enter middle stop if any"
+              placeholder="Enter middle stops separated by commas"
               placeholderTextColor="#6B7280"
               style={styles.input}
               value={middleStopIsAny}
@@ -625,6 +697,20 @@ const styles = StyleSheet.create({
   },
   manageRouteButtonText: {
     color: "#0E9F6E",
+    fontSize: 14,
+    fontWeight: "700",
+  },
+  deleteRouteButton: {
+    marginTop: 10,
+    borderWidth: 1,
+    borderColor: "#DC2626",
+    backgroundColor: "#FEF2F2",
+    borderRadius: 10,
+    paddingVertical: 10,
+    alignItems: "center",
+  },
+  deleteRouteButtonText: {
+    color: "#B91C1C",
     fontSize: 14,
     fontWeight: "700",
   },

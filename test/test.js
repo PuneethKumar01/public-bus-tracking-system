@@ -208,7 +208,9 @@ async function runTest() {
       );
     });
 
-    await Promise.all(activeSessions.map((session) => streamLocationUpdates(session)));
+    await Promise.all(
+      activeSessions.map((session) => streamLocationUpdates(session)),
+    );
 
     console.log("Concurrent test completed successfully.");
   } catch (error) {
